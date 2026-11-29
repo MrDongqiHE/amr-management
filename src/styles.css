@@ -7,8 +7,8 @@
 .scroll::-webkit-scrollbar-thumb:hover{background:#8d9aaf}
 /* 看板横向滚动：各状态列并排，不压缩到看不见；容器限高，超出横滚+纵滚 */
 .boardscroll{max-height:74vh;overflow-y:auto}
-.boardscroll .issueboard{width:max-content;min-width:100%}
-.boardscroll .ibcol{min-width:300px}
+.boardscroll .issueboard{width:max-content;min-width:100%}.issueboard .ibcol{flex:1 1 300px;min-width:280px}
+.boardscroll .ibcol{width:300px;flex:0 0 auto}
 /* 全局搜索 */
 .sg{margin-bottom:14px}
 .sg .cardhead{justify-content:space-between}
@@ -29,7 +29,7 @@
 .iftag{border:0;background:#f4f5f7;color:#6d7788;border-radius:99px;padding:5px 11px;font-size:10px;cursor:pointer}
 .iftag:hover{background:#eaeef5}
 .iftag.on{background:#eef4ff;color:#3e79d7;font-weight:700}
-.issueboard{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;align-items:start}
+.issueboard{display:flex;gap:14px;align-items:flex-start}
 .ibcol{background:#f7f8fa;border-radius:11px;padding:12px;min-height:200px}
 .ibcolhead{display:flex;justify-content:space-between;align-items:center;padding:2px 6px 10px;font-size:12px}
 .ibcolhead b{color:#33405a}
@@ -40,7 +40,7 @@
 .ibtop{display:flex;justify-content:space-between;align-items:center;font-size:9px;color:#9199a7}
 .ibfoot{display:flex;justify-content:space-between;font-size:9px;color:#8d95a4;border-top:1px solid #f0f2f5;padding-top:8px;margin-top:8px}
 .ibempty{text-align:center;color:#a8b1bf;font-size:10px;padding:26px 0}
-@media(max-width:900px){.issueboard{grid-template-columns:1fr}}
+@media(max-width:900px){.issueboard,.expboard{flex-direction:column;min-width:0;width:auto}.issueboard .ibcol,.expboard .ibcol{width:100%;flex:1 1 auto}}
 /* issue detail modal & drag */
 .issuedetail{width:min(860px,100%)}
 .idmeta{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:14px 0;background:#f8f9fb;border:1px solid #edf0f4;border-radius:9px;padding:14px 16px}
@@ -54,7 +54,7 @@
 .idtextarea{width:100%;min-height:44vh;border:1px solid #d7dee5;border-radius:9px;padding:14px;font:inherit;font-size:12.5px;line-height:1.7;resize:vertical;background:#fff}
 .ibcard.dragging{opacity:.45;border-style:dashed}
 /* experience board (Notion 按问题类型看板风格) */
-.expboard{grid-template-columns:repeat(auto-fill,minmax(280px,1fr))}
+.expboard{display:flex;gap:14px;align-items:flex-start}
 .expcard b{font-size:12px;font-weight:700}
 .expcard .ibfoot span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:70%;display:inline-block}
 /* 总览 · 本周工作台 */
