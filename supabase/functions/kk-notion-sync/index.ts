@@ -132,7 +132,9 @@ Deno.serve(async (req: Request) => {
       }
       const { error } = await sb.from("notion_issues").upsert(rows, { onConflict: "notion_page_id" });
       if (error) return J({ error: `upsert: ${error.message}` }, 500);
-      return J({ ok: true, synced: rows.length });
+      const seen = new Set(rows.map((r: any) => r.notion_page_id));
+      await pruneMissing("notion_issues", "notion_issues", seen);
+      return J({ ok: true, synced: rows.length, pruned: true });
     }
 
     if (action === "update-status") {
@@ -241,6 +243,19 @@ Deno.serve(async (req: Request) => {
       return J({ ok: true });
     }
 
+    // 【修复 2026-11-30】镜像表清理：Notion 里归档/删除的记录，upsert 不会移除，会一直留在网页上
+    // （实例：20261130-ATL-01 已在 Notion 归档，网页「近期要做」仍在显示）
+    // 做法：同步前记下本轮所有 seen id，同步后删除表里不在 seen 中的行。
+    async function pruneMissing(table: string, tableName: string, seen: Set<string>) {
+      const { data: existing, error } = await sb.from(tableName).select("notion_page_id");
+      if (error) return;
+      const stale = (existing || []).map((r: any) => r.notion_page_id).filter((id: string) => id && !seen.has(id));
+      if (!stale.length) return;
+      for (let i = 0; i < stale.length; i += 100) {
+        await sb.from(tableName).delete().in("notion_page_id", stale.slice(i, i + 100));
+      }
+    }
+
     // ---- v9: 4 个新库镜像同步（进网页时先调对应 sync 再读表）----
     const MIRRORS: Record<string, { table: string; dbId: string; map: (p: any) => any }> = {
       experience: {
@@ -340,7 +355,9 @@ Deno.serve(async (req: Request) => {
       // 全量替换式 upsert
       const { error } = await sb.from(m.table).upsert(rows, { onConflict: "notion_page_id" });
       if (error) return J({ error: `upsert: ${error.message}` }, 500);
-      return J({ ok: true, synced: rows.length });
+      const seen = new Set(rows.map((r: any) => r.notion_page_id));
+      await pruneMissing(m.table, m.table, seen);
+      return J({ ok: true, synced: rows.length, pruned: true });
     }
 
     // ---- v12: 拖拽改计划日期（今天要做↔近期要做），双写 Supabase + Notion ----

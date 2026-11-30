@@ -51,26 +51,46 @@ const ENTRY_CATEGORIES: Record<string, {key:string; label:string; fields:{k:stri
 
 export default function DeliverableWorkbench({
   notionProjectId, projectTitle, onClose, notice, project,
+  factory = null, onFactoryChange,
 }:{
   notionProjectId: string;
   projectTitle: string;
   onClose: ()=>void;
   notice: (s:string)=>void;
   project?: {customer?:string|null; owner?:string|null; stage?:string|null; startDate?:string|null};
+  factory?: string|null;            // 当前工厂（null=项目级/全部）
+  onFactoryChange?: (f:string|null)=>void;   // 提供后顶部显示工厂切换条
 }){
   const [rows,setRows] = useState<DeliverableRow[]>([]);
   const [entries,setEntries] = useState<EntryRow[]>([]);
   const [busy,setBusy] = useState(false);
   const [openCode,setOpenCode] = useState<DeliverableCode|null>(null);
   const [schemaMissing,setSchemaMissing] = useState(false);
+  const [factories,setFactories] = useState<string[]>([]);
+
+  // 工厂清单（表不存在时静默降级为无工厂维度）
+  useEffect(()=>{
+    if(!supabase || !onFactoryChange) return;
+    (async()=>{
+      const {data} = await supabase.from('project_factories')
+        .select('name').eq('notion_project_id', notionProjectId).order('sort_order');
+      if(data && data.length) setFactories(data.map(r=>r.name as string));
+    })();
+  },[notionProjectId, onFactoryChange]);
+
+  const hasFactory = Boolean(onFactoryChange) && (factories.length>0 || Boolean(factory));
 
   async function load(){
     if(!supabase) return;
     setBusy(true);
-    const {data,error} = await supabase.from('project_deliverables')
+    let q1 = supabase.from('project_deliverables')
       .select('*').eq('notion_project_id', notionProjectId);
-    const {data:eData} = await supabase.from('deliverable_entries')
+    let q2 = supabase.from('deliverable_entries')
       .select('*').eq('notion_project_id', notionProjectId).order('sort_order');
+    if(hasFactory) q1 = q1.is('factory', factory ?? null);
+    if(hasFactory) q2 = q2.is('factory', factory ?? null);
+    const {data,error} = await q1;
+    const {data:eData} = await q2;
     setBusy(false);
     if(error){
       if(/schema cache|does not exist|Could not find the table/i.test(error.message)){
@@ -80,18 +100,19 @@ export default function DeliverableWorkbench({
     }
     setSchemaMissing(false);
     if(!data || data.length === 0){
-      const seed = DELIVERABLES.map(d=>({notion_project_id:notionProjectId, code:d.code, status:'未开始'}));
+      const seed = DELIVERABLES.map(d=>({notion_project_id:notionProjectId, code:d.code, status:'未开始', factory: hasFactory? factory: null}));
       const {error:e2} = await supabase.from('project_deliverables').insert(seed);
       if(e2){ notice('初始化交付物失败：'+e2.message); return; }
-      const {data:again} = await supabase.from('project_deliverables')
+      const againQ = supabase.from('project_deliverables')
         .select('*').eq('notion_project_id', notionProjectId);
+      const {data:again} = await (hasFactory? againQ.is('factory', factory ?? null) : againQ);
       setRows((again||[]) as DeliverableRow[]);
     } else {
       setRows(data as DeliverableRow[]);
     }
     setEntries((eData||[]) as EntryRow[]);
   }
-  useEffect(()=>{ load(); },[notionProjectId]);
+  useEffect(()=>{ load(); },[notionProjectId, factory]);
 
   const gates = useMemo(()=>computeGates(rows),[rows]);
   const stage = useMemo(()=>currentStage(rows),[rows]);
@@ -112,8 +133,10 @@ export default function DeliverableWorkbench({
     }
     const patch:Record<string,unknown> = {status};
     if(status==='已确认') patch.confirmed_at = new Date().toISOString();
-    const {error} = await supabase.from('project_deliverables')
+    const upQ = supabase.from('project_deliverables')
       .update(patch).eq('notion_project_id',notionProjectId).eq('code',code);
+    const stQ = hasFactory ? upQ.is('factory', factory ?? null) : upQ;
+    const {error} = await stQ;
     if(error){ notice(error.message); return; }
     setRows(prev=>prev.map(r=>r.code===code?{...r,status}:r));
     notice(status==='已确认' ? `${code} 已确认` : `${code} 状态改为「${status}」`);
@@ -126,8 +149,8 @@ export default function DeliverableWorkbench({
 
     <div className="dwhead">
       <div>
-        <span className="eyebrow">P001–P008 · 交付物</span>
-        <h1>{projectTitle}</h1>
+        <span className="eyebrow">P001–P008 · 交付物{factory? ' · '+factory : ''}</span>
+        <h1>{projectTitle}{factory? ' · '+factory : ''}</h1>
         <p className="dwsub">
           {project?.customer && <span>客户：{project.customer}</span>}
           {project?.owner && <span>负责人：{project.owner}</span>}
@@ -136,6 +159,13 @@ export default function DeliverableWorkbench({
         </p>
       </div>
     </div>
+
+    {/* 工厂切换（三级结构：项目 → 工厂 → P001-008） */}
+    {hasFactory && onFactoryChange && <div className="dwfactories">
+      <span className="dwflabel">工厂</span>
+      <button className={!factory?'on':''} onClick={()=>onFactoryChange(null)}>全部</button>
+      {factories.map(f=><button key={f} className={factory===f?'on':''} onClick={()=>onFactoryChange(f)}>{f}</button>)}
+    </div>}
 
     {/* 现在该做这个 —— 替代让用户自己找 */}
     {nextMeta && next && <div className="dwnext" onClick={()=>setOpenCode(next.code)}>
@@ -208,6 +238,9 @@ export default function DeliverableWorkbench({
               </div>
               <b>{meta.name}</b>
               <p className="dcplain">{meta.plain}</p>
+              {row?.content && typeof row.content === 'object' && Object.values(row.content).some(v => String(v ?? '').trim()) && (
+                <p className="dcfilled">{firstFilled(row.content)}</p>
+              )}
               <div className="dcmeta">
                 <span>{meta.when}</span>
                 {reqTotal>0 && <span className={miss.length?'dcreq miss':'dcreq'}>
@@ -227,6 +260,7 @@ export default function DeliverableWorkbench({
       row={rows.find(r=>r.code===openCode)}
       entries={entries.filter(e=>e.code===openCode)}
       notionProjectId={notionProjectId}
+      factory={hasFactory? factory: null}
       onClose={()=>setOpenCode(null)}
       onStatus={s=>setStatus(openCode,s)}
       onReload={load}
@@ -236,12 +270,21 @@ export default function DeliverableWorkbench({
   </div>;
 }
 
+// ---- 取第一个有内容的字段做卡片摘要 ----
+function firstFilled(content: Record<string, unknown>): string {
+  for (const v of Object.values(content)) {
+    const t = String(v ?? '').trim();
+    if (t && v !== true) return t.length > 64 ? t.slice(0, 64) + '…' : t;
+  }
+  return '';
+}
+
 // ---- 抽屉：单份文件的详情编辑 ----
 function DeliverableDrawer({
-  code, meta, row, entries, notionProjectId, onClose, onStatus, onReload, notice,
+  code, meta, row, entries, notionProjectId, factory = null, onClose, onStatus, onReload, notice,
 }:{
   code: DeliverableCode; meta: DeliverableMeta; row?: DeliverableRow;
-  entries: EntryRow[]; notionProjectId: string;
+  entries: EntryRow[]; notionProjectId: string; factory: string|null;
   onClose: ()=>void; onStatus:(s:string)=>void; onReload:()=>void;
   notice:(s:string)=>void;
 }){
@@ -254,8 +297,10 @@ function DeliverableDrawer({
   async function saveContent(){
     if(!supabase) return;
     setSaving(true);
-    const {error} = await supabase.from('project_deliverables')
+    const upQ = supabase.from('project_deliverables')
       .update({content}).eq('notion_project_id',notionProjectId).eq('code',code);
+    const upF = factory !== null ? upQ.is('factory', factory) : upQ;
+    const {error} = await upF;
     setSaving(false);
     if(error) notice(error.message);
     else { notice(`${code} 已保存`); onReload(); }
@@ -324,7 +369,8 @@ function DeliverableDrawer({
           </button>
           {showDetail && <EntrySection
             code={code} cats={cats} entries={entries}
-            notionProjectId={notionProjectId} onReload={onReload} notice={notice}/>}
+            notionProjectId={notionProjectId} factory={factory}
+            onReload={onReload} notice={notice}/>}
         </div>}
       </div>
     </div>
@@ -332,24 +378,33 @@ function DeliverableDrawer({
 }
 
 // ---- 明细区（P004 / P005 / P006 / P007）----
-function EntrySection({code,cats,entries,notionProjectId,onReload,notice}:{
+function EntrySection({code,cats,entries,notionProjectId,factory,onReload,notice}:{
   code: string;
   cats: {key:string;label:string;fields:{k:string;l:string}[]}[];
-  entries: EntryRow[]; notionProjectId: string;
+  entries: EntryRow[]; notionProjectId: string; factory: string|null;
   onReload:()=>void; notice:(s:string)=>void;
 }){
   const [cat,setCat] = useState(cats[0].key);
   const [draft,setDraft] = useState<Record<string,string>>({});
   const [busy,setBusy] = useState(false);
+  const [showAll,setShowAll] = useState(false);
+  const [statusFilter,setStatusFilter] = useState('');
   const cur = cats.find(c=>c.key===cat)!;
+  // P006 问题明细：按状态筛选（数据量大时默认只看 Open）
+  const filtered = entries.filter(e=>e.category===cat).filter(e=>{
+    if(!statusFilter) return true;
+    const st = String(e.payload?.status ?? '');
+    return statusFilter==='Open' ? st!=='Close' : st==='Close';
+  });
 
   async function add(){
     if(!supabase) return;
     setBusy(true);
-    const {error} = await supabase.from('deliverable_entries').insert({
+    const ins = supabase.from('deliverable_entries').insert({
       notion_project_id:notionProjectId, code, category:cat,
-      payload:draft, sort_order:entries.length,
+      payload:draft, sort_order:entries.length, factory,
     });
+    const {error} = await ins;
     setBusy(false);
     if(error) notice(error.message);
     else { setDraft({}); notice('已添加'); onReload(); }
@@ -376,7 +431,14 @@ function EntrySection({code,cats,entries,notionProjectId,onReload,notice}:{
     <button className="primary" disabled={busy} onClick={add}>{busy?'添加中…':'+ 添加一条'}</button>
 
     <div className="dentrylist">
-      {entries.filter(e=>e.category===cat).map(e=>(
+      {code==='P006' && entries.filter(e=>e.category==='issue').length>10 && (
+        <div className="dentryfilter">
+          <button className={statusFilter===''?'on':''} onClick={()=>setStatusFilter('')}>全部 {entries.filter(e=>e.category==='issue').length}</button>
+          <button className={statusFilter==='Open'?'on':''} onClick={()=>setStatusFilter('Open')}>Open {entries.filter(e=>e.category==='issue'&&String(e.payload?.status??'')!=='Close').length}</button>
+          <button className={statusFilter==='Close'?'on':''} onClick={()=>setStatusFilter('Close')}>Close {entries.filter(e=>e.category==='issue'&&String(e.payload?.status??'')==='Close').length}</button>
+        </div>
+      )}
+      {(showAll?filtered:filtered.slice(0,50)).map(e=>(
         <div className="dentry" key={e.id}>
           <div className="dentrybody">
             {Object.entries(e.payload).filter(([,v])=>v).map(([k,v])=>{
@@ -387,7 +449,10 @@ function EntrySection({code,cats,entries,notionProjectId,onReload,notice}:{
           <button className="textdanger" onClick={()=>del(e.id)}>删除</button>
         </div>
       ))}
-      {entries.filter(e=>e.category===cat).length===0 && <p className="dhint">该分类暂无记录</p>}
+      {filtered.length>50 && !showAll && (
+        <button className="textlink" onClick={()=>setShowAll(true)}>显示全部 {filtered.length} 条（当前 50）</button>
+      )}
+      {filtered.length===0 && <p className="dhint">该分类暂无记录</p>}
     </div>
   </div>;
 }

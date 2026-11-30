@@ -58,9 +58,13 @@
 .expcard b{font-size:12px;font-weight:700}
 .expcard .ibfoot span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:70%;display:inline-block}
 /* 总览 · 本周工作台 */
-.wkgrid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px}
-.wkcard{padding:16px 18px}
-.wkcard h3{font-size:13px;color:#33405a;margin:0 0 12px}
+/* 【修复】两张卡等高等宽：align-items:stretch + 固定内容区高度。
+   原实现行高由内容撑开，标题字多/条目多就会把同排另一张卡拉高，视觉上方框大小随标题变化。 */
+.wkgrid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px;align-items:stretch}
+.wkcard{padding:16px 18px;display:flex;flex-direction:column;min-height:340px}
+.wkcard h3{font-size:13px;color:#33405a;margin:0 0 12px;flex:none;height:20px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wkcard h3 small{flex:none}
+.wkcard .wkdrop{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden}
 .wkwide{grid-column:1/-1}
 .wkrow{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:8px;cursor:pointer;min-width:0}
 .wkrow:hover{background:#f4f6fa}
@@ -81,8 +85,9 @@
 .wkdrop.droptarget{outline:2px dashed #9db8e8;outline-offset:-4px;background:#f6f9ff}
 .wkrow.dragging{opacity:.4}
 .wkhint{font-size:9px;color:#a8b1bf;padding:6px 10px 0}
-.wkdays{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}
-.wkdaycol{background:#f7f8fa;border-radius:9px;padding:8px;min-height:120px}
+.wkdays{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;align-items:stretch}
+.wkdaycol{background:#f7f8fa;border-radius:9px;padding:8px;height:180px;overflow-y:auto;overflow-x:hidden;display:flex;flex-direction:column}
+.wkdayhead{flex:none}
 @media(max-width:900px){.wkdays{grid-template-columns:repeat(2,1fr)}}
 .ibcol[style*=""]{}
 @media(max-width:1000px){.stats{grid-template-columns:repeat(2,1fr)}.grid,.lower{grid-template-columns:1fr}.detailgrid{grid-template-columns:1fr}}
@@ -111,21 +116,31 @@ button{cursor:pointer}button:disabled{opacity:.6;cursor:wait}.center{min-height:
 
 /* ---- 员工出勤日历（时间线）---- */
 /* 列宽按内容分配：固定列宽在跨 10 个月（100+ 天）时会把每列压成 ~2px、文字挤成竖排 */
-.tltable{--tlw:26px;table-layout:auto;border-collapse:separate;border-spacing:0}
-.tltable thead th{position:sticky;top:0;background:#fff;z-index:2;font-size:10.5px;font-weight:500;color:#8a94a3;border-bottom:1px solid #e5e9ef;padding:5px 2px;min-width:18px;text-align:center}
+/* 【修复】table-layout:auto 会让浏览器按内容重算列宽，colSpan 单元格与实际列对不上；
+   改为 fixed 后列宽只由第一行（含 colSpan 折算）决定，表头与表体必然严格一致。 */
+.tltable{--tlw:28px;--tlname:96px;table-layout:fixed;border-collapse:separate;border-spacing:0}
+/* 【修复】日期列表头宽度必须严格等于 --tlw，且 box-sizing:border-box（含 padding/border），
+   否则表头 28px、背景格 26px 的 2px 差会逐列累积，30 天后错位 60px。 */
+.tltable thead th{position:sticky;top:0;background:#fff;z-index:2;font-size:10.5px;font-weight:500;color:#8a94a3;border-bottom:1px solid #e5e9ef;padding:0;min-width:0;box-sizing:border-box;text-align:center}
 .tltable thead th.tlmonth{font-size:12px;font-weight:600;color:#2c3442;text-align:left;padding-left:8px;border-right:2px solid #e5e9ef;min-width:0}
 .tltable thead th.tlwk{color:#b6402f}
-.tltable th.tlname{position:sticky;left:0;background:#fff;z-index:3;text-align:left;font-size:13px;font-weight:600;padding:10px 12px;min-width:88px;border-bottom:1px solid #eef0f4;white-space:nowrap}
-.tltable td{height:44px;border-bottom:1px solid #eef0f4;min-width:var(--tlw);padding:0}
+.tltable th.tlname{position:sticky;left:0;background:#fff;z-index:3;text-align:left;font-size:13px;font-weight:600;padding:10px 12px;width:var(--tlname);min-width:var(--tlname);max-width:var(--tlname);box-sizing:border-box;border-bottom:1px solid #eef0f4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tltable td{height:44px;border-bottom:1px solid #eef0f4;padding:0;box-sizing:border-box}
 .tltable td.tlwk{background:#f2f4f7}
 .tltable tr:last-child td,.tltable tr:last-child th{border-bottom:none}
 .tlbar{position:absolute;top:8px;height:28px;border-radius:5px;font-size:10px;font-weight:500;display:flex;flex-direction:column;justify-content:center;align-items:stretch;padding:1px 6px;overflow:hidden;z-index:2;cursor:default}
 .tlbar.trip{background:#d6e6fb;border-left:3px solid #3b74c4;color:#1c2430}
 .tlbar.leave{background:#fdeec9;border-left:3px solid #c99a2e;color:#1c2430}
 .tlbar span{font-size:10px;line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.atttl 
 .atttl table{position:relative}
-.tltable .tlcells{position:relative;padding:0 !important;min-width:0}
+/* 【修复】表体改为 1 个 colSpan=天数 的格子，内部两层：
+   .tlcellbg 画每天的列底色（与表头逐列对齐），.tlbarwrap 叠放色条。
+   原实现是 N 个空 td + 1 个色条 td = N+1 列，色条坐标系与表头差一列，导致日期和色条对不上。 */
+.tltable .tlcells{position:relative;padding:0!important;min-width:0;height:44px}
+.tlcellbg{position:absolute;inset:0;display:flex}
+.tlcellbg i{flex:1 1 0;width:auto;min-width:0;display:block;box-sizing:border-box}
+.tlcellbg i.wk{background:#f2f4f7}
+.tlbarwrap{position:absolute;inset:0}
 
 /* ============================================================
    P001-P008 交付物工作台

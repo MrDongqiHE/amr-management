@@ -80,6 +80,10 @@
 .dlvstatus.dlv-draft{background:#dbeafe;color:#1d4ed8}
 .dwcard>b{display:block;font-size:14px;color:#1e293b;margin-bottom:6px;line-height:1.35}
 .dcplain{font-size:12px;color:#64748b;line-height:1.5;margin:0 0 8px}
+.dcfilled{font-size:12px;color:#334155;line-height:1.5;margin:0 0 8px;background:#f1f5f9;border-left:2px solid #94a3b8;padding:6px 8px;border-radius:0 6px 6px 0;word-break:break-word}
+.dentryfilter{display:flex;gap:6px;margin-top:10px}
+.dentryfilter button{border:1px solid #e2e8f0;background:#fff;border-radius:14px;padding:3px 12px;font-size:12px;cursor:pointer;color:#475569}
+.dentryfilter button.on{background:#1d4ed8;border-color:#1d4ed8;color:#fff;font-weight:600}
 .dcmeta{display:flex;gap:8px;flex-wrap:wrap;font-size:11px;color:#94a3b8}
 .dcreq{color:#15803d}
 .dcreq.miss{color:#b45309;font-weight:600}
@@ -129,3 +133,47 @@
 .dwschema b{display:block;font-size:14px;color:#92400e;margin-bottom:6px}
 .dwschema p{font-size:13px;color:#78350f;line-height:1.7;margin:3px 0}
 .dwschema code{background:#fef3c7;padding:1px 6px;border-radius:4px;font-size:12px;color:#92400e}
+
+/* ===== 工厂切换条（三级结构）===== */
+.dwfactories{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:14px 0 4px;padding:10px 12px;background:var(--card,#fff);border:1px solid var(--line,#e5e8ef);border-radius:10px}
+.dwflabel{font-size:12px;color:var(--sub,#7a8294);font-weight:600}
+.dwfactories button{border:1px solid var(--line,#e5e8ef);background:transparent;color:var(--tx,#1f2430);padding:6px 14px;border-radius:999px;font-size:13px;cursor:pointer;transition:.15s}
+.dwfactories button:hover{border-color:#9aa4b8}
+.dwfactories button.on{background:#1f2430;color:#fff;border-color:#1f2430}
+
+/* ===== 交付总看板 ===== */
+.db{display:flex;flex-direction:column;gap:10px}
+.db .title{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap}
+.dbfilters{display:flex;gap:8px}
+.dbfilters button{border:1px solid var(--line,#e5e8ef);background:transparent;color:var(--sub,#7a8294);padding:7px 14px;border-radius:999px;font-size:13px;cursor:pointer}
+.dbfilters button.on{background:#1f2430;color:#fff;border-color:#1f2430}
+.dbproj{background:var(--card,#fff);border:1px solid var(--line,#e5e8ef);border-radius:12px;overflow:hidden}
+.dbprojhead{display:flex;align-items:center;gap:14px;padding:14px 16px;cursor:pointer;flex-wrap:wrap}
+.dbprojhead:hover{background:#fafbfd}
+.dbpmeta{display:flex;align-items:baseline;gap:10px;min-width:200px;flex:1}
+.dbpmeta b{font-size:15px}
+.dbpcust{font-size:12px;color:var(--sub,#7a8294)}
+.dbbarwrap{display:flex;align-items:center;gap:8px;width:200px}
+.dbbar{flex:1;height:8px;background:#eef1f6;border-radius:999px;overflow:hidden}
+.dbbar i{display:block;height:100%;background:linear-gradient(90deg,#3a7afe,#16c784);border-radius:999px;transition:width .3s}
+.dbpct{font-size:12px;font-weight:700;color:var(--sub,#7a8294);min-width:32px;text-align:right}
+.dbgates{display:flex;gap:5px}
+.dbgates i{width:10px;height:10px;border-radius:50%;display:block}
+.dbgates i.pass{background:#16c784}
+.dbgates i.partial{background:#f5a623}
+.dbgates i.fail{background:#e5e8ef;border:1px solid #c9d1e0}
+.dbopen{background:#fdecec;color:#d43a3a;font-size:12px;font-weight:700;padding:3px 10px;border-radius:999px}
+.dbexpand{font-size:12px;color:#3a7afe;font-weight:600;min-width:70px;text-align:right}
+.dbcodes{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:8px;padding:4px 16px 14px}
+.dbcodestat{display:grid;grid-template-columns:auto 1fr auto;grid-template-rows:auto auto;gap:2px 10px;align-items:center;padding:10px 12px;border:1px solid var(--line,#e5e8ef);border-radius:10px;cursor:pointer;font-size:13px}
+.dbcodestat:hover{border-color:#3a7afe}
+.dbcodestat code{font-size:12px;font-weight:700;color:var(--sub,#7a8294)}
+.dbcodestat .dbcname{font-weight:600}
+.dbcodestat .dbcst{font-size:12px;padding:2px 8px;border-radius:999px;justify-self:end}
+.dbcodestat.ok .dbcst{background:#e8f8f0;color:#0f9d61}
+.dbcodestat.warn .dbcst{background:#fff4e2;color:#c47b12}
+.dbcodestat.todo .dbcst{background:#eef1f6;color:#7a8294}
+.dbcodestat .dbcgaps{grid-column:1/-1;font-size:12px;color:var(--sub,#7a8294);min-height:16px}
+.dbcodestat .dbcgaps.has{color:#d43a3a;font-weight:600}
+.dbempty{color:var(--sub,#7a8294);padding:30px;text-align:center}
+@media(max-width:720px){.dbbarwrap{width:140px}.dbcodes{grid-template-columns:1fr}}
