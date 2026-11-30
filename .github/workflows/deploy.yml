@@ -23,15 +23,10 @@ jobs:
         with:
           node-version: 22
 
-      - name: Install dependencies (retry on npm transient crash)
+      - name: Install dependencies (npm 11 via npx, runner npm 10 crashes on this lockfile)
         run: |
-          node -v && npm -v
-          for i in 1 2 3; do
-            echo "--- npm attempt $i ---"
-            npm ci --no-audit --no-fund --fetch-retries=5 --fetch-retry-mintimeout=20000 --fetch-retry-maxtimeout=120000 && break
-            [ "$i" = "3" ] && { echo "npm ci failed 3 attempts"; exit 1; }
-            sleep 10
-          done
+          node -v && npx -y npm@11 -v
+          npx -y npm@11 ci --no-audit --no-fund
 
       - name: Build (tsc + vite)
         run: npm run build
