@@ -177,3 +177,53 @@
 .dbcodestat .dbcgaps.has{color:#d43a3a;font-weight:600}
 .dbempty{color:var(--sub,#7a8294);padding:30px;text-align:center}
 @media(max-width:720px){.dbbarwrap{width:140px}.dbcodes{grid-template-columns:1fr}}
+
+/* ============ V1.4 工作线卡片行（项目详情二级） ============ */
+.wscards{margin:0 24px 12px;padding:12px;background:var(--card,#fff);border:1px solid var(--line,#e5e8ee);border-radius:12px}
+.wscardslabel{font-size:12px;color:var(--sub,#7a8294);margin-bottom:8px}
+.wscardrow{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px}
+.wscard{display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:12px 14px;background:var(--bg2,#f6f8fb);border:1px solid var(--line,#e5e8ee);border-radius:10px;cursor:pointer;text-align:left;font:inherit}
+.wscard:hover{border-color:#b9c6dd;transform:translateY(-1px)}
+.wscard b{font-size:14px}
+.wscstat{font-size:12px;color:var(--sub,#7a8294)}
+.wsgo{font-size:12px;color:#2f6fed;font-weight:600}
+
+/* ============ V1.4 工作项面板（任务型工作线主轴 / 关联视图） ============ */
+.wip{margin-top:16px}
+.wiptabs{display:flex;gap:8px;align-items:center;margin-bottom:12px}
+.wiptabs button{padding:6px 14px;border-radius:8px;border:1px solid var(--line,#e5e8ee);background:#fff;font:inherit;font-size:13px;cursor:pointer}
+.wiptabs button.on{background:#2f6fed;border-color:#2f6fed;color:#fff}
+.wiptabs button b{margin-left:6px;opacity:.8}
+.wipdocfilter{margin-left:auto;font-size:12px;color:var(--sub,#7a8294);display:flex;gap:6px;align-items:center}
+.wipdocfilter select{padding:4px 8px;border:1px solid var(--line,#e5e8ee);border-radius:6px;font:inherit}
+.wiadd{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.wiadd input{padding:7px 10px;border:1px solid var(--line,#e5e8ee);border-radius:8px;font:inherit;font-size:13px;flex:1;min-width:140px}
+.wiaddfull{margin-top:8px}
+.wie{color:var(--sub,#7a8294);font-size:13px;padding:8px 0}
+.wiptasklist .witrow{display:flex;gap:10px;align-items:center;padding:10px 12px;border:1px solid var(--line,#e5e8ee);border-radius:10px;margin-bottom:8px;background:#fff}
+.witrow.done .wit-title{text-decoration:line-through;color:var(--sub,#7a8294)}
+.witrow select{padding:4px 6px;border:1px solid var(--line,#e5e8ee);border-radius:6px;font:inherit;font-size:12px}
+.wit-title{font-size:13px;flex:1}
+.wit-meta{font-size:12px;color:var(--sub,#7a8294);display:flex;gap:10px}
+.wipdoctag{font-size:11px;background:#eef4ff;color:#2f6fed;padding:1px 7px;border-radius:6px;font-family:inherit}
+/* 问题四列看板 */
+.wiiboard{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;min-width:0}
+.wiicol{background:var(--bg2,#f6f8fb);border:1px solid var(--line,#e5e8ee);border-radius:10px;padding:8px;min-width:0}
+.wiicolhead{font-size:12px;font-weight:700;color:var(--sub,#7a8294);padding:4px 6px 8px}
+.wiicolhead b{margin-left:4px}
+.wiicol.Open .wiicolhead{color:#d43a3a}
+.wiicol.Working .wiicolhead{color:#b07d1e}
+.wiicol.Waiting .wiicolhead{color:#2f6fed}
+.wiicol.Closed .wiicolhead{color:#2e8b57}
+.wiicard{background:#fff;border:1px solid var(--line,#e5e8ee);border-radius:8px;padding:8px 10px;margin-bottom:8px;font-size:12px}
+.wiicard b{display:block;font-size:13px;margin-bottom:4px}
+.wiimeta{display:flex;gap:8px;color:var(--sub,#7a8294);margin-top:4px;font-size:11px}
+.wiimove{display:flex;gap:4px;margin-top:6px;flex-wrap:wrap}
+.wiimove button{font-size:11px;padding:2px 7px;border:1px solid var(--line,#e5e8ee);background:#fff;border-radius:5px;cursor:pointer;font:inherit}
+.wiimove button:hover{border-color:#2f6fed;color:#2f6fed}
+/* 工作线创建输入 */
+.wscreate{display:flex;gap:6px;align-items:center}
+.wscreate input{padding:5px 9px;border:1px solid var(--line,#e5e8ee);border-radius:7px;font:inherit;font-size:12px;width:140px}
+/* 抽屉关联块 */
+.dcworkitems{font-size:11px;color:#2f6fed;background:#eef4ff;padding:1px 7px;border-radius:6px}
+@media(max-width:900px){.wiiboard{grid-template-columns:repeat(2,1fr)}.wscardrow{grid-template-columns:1fr}}

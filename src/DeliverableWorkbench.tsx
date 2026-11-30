@@ -1,13 +1,10 @@
 // ============================================================
-// P001–P008 项目交付物工作台 —— UI 层（简化版 V2）
+// 工作线工作台 —— 三级结构第三级
+//   项目 → 工作线(Workstream) → 内容
+//   交付型(delivery): P001–P008 交付物（八份文件卡片 + GATE + 明细）
+//   任务型(task):     任务指派 + 现场问题看板（WorkitemsPanel）
 //
-// 简化点：
-//   1. 顶部一条「现在该做这个」横幅（不再让用户自己判断）
-//   2. 八份文件卡片只显示：编号 / 名称 / 一句话白话 / 状态
-//   3. 打开抽屉第一屏只有 3–4 个核心输入框（必填带 * ）
-//   4. 必填未填 → 不允许标记「已确认」，直接告诉缺哪几项
-//   5. 明细（P004/P005/P006/P007）收在抽屉下方，不占首屏
-//   6. 项目基本信息（项目名/客户/负责人）由项目带出，不重复填
+// 兼容：无工作线的项目直接传 projectMode，界面与 V2 一致。
 // ============================================================
 import {useEffect, useMemo, useState} from 'react';
 import {supabase} from './supabase';
@@ -16,6 +13,7 @@ import {
   DELIVERABLES, STAGES, computeGates, currentStage, missingRequired, nextAction,
   type DeliverableCode, type DeliverableMeta, type DeliverableRow, type EntryRow,
 } from './deliverables';
+import WorkitemsPanel from './WorkitemsPanel';
 
 const STATUSES = ['未开始','草稿','待确认','已确认'];
 
@@ -49,46 +47,144 @@ const ENTRY_CATEGORIES: Record<string, {key:string; label:string; fields:{k:stri
   ],
 };
 
-export default function DeliverableWorkbench({
+export default function Workbench({
   notionProjectId, projectTitle, onClose, notice, project,
-  factory = null, onFactoryChange,
+  ws = null, onWsChange,
 }:{
   notionProjectId: string;
   projectTitle: string;
   onClose: ()=>void;
   notice: (s:string)=>void;
   project?: {customer?:string|null; owner?:string|null; stage?:string|null; startDate?:string|null};
-  factory?: string|null;            // 当前工厂（null=项目级/全部）
-  onFactoryChange?: (f:string|null)=>void;   // 提供后顶部显示工厂切换条
+  ws?: {id:number; name:string; mode:string} | null;   // 当前工作线
+  onWsChange?: (ws:{id:number;name:string;mode:string}|null)=>void; // 提供后顶部显示工作线切换条
+}){
+  const isTaskMode = ws && ws.mode === 'task';
+
+  if(isTaskMode && ws) return <TaskWorkbench
+    notionProjectId={notionProjectId} projectTitle={projectTitle} onClose={onClose}
+    notice={notice} project={project} ws={ws} onWsChange={onWsChange} />;
+
+  return <DeliveryWorkbench
+    notionProjectId={notionProjectId} projectTitle={projectTitle} onClose={onClose}
+    notice={notice} project={project} ws={ws} onWsChange={onWsChange} />;
+}
+
+// ============================================================
+// 任务型工作线：任务指派 + 现场问题
+// ============================================================
+function TaskWorkbench({notionProjectId, projectTitle, onClose, notice, project, ws, onWsChange}:{
+  notionProjectId:string; projectTitle:string; onClose:()=>void;
+  notice:(s:string)=>void;
+  project?: {customer?:string|null; owner?:string|null; stage?:string|null; startDate?:string|null};
+  ws: {id:number;name:string;mode:string};
+  onWsChange?: (ws:{id:number;name:string;mode:string}|null)=>void;
+}){
+  const [wsList,setWsList] = useState<{id:number;name:string;mode:string}[]>([]);
+  const [counts,setCounts] = useState({task:0, issue:0});
+  const [creating,setCreating] = useState(false);
+
+  useEffect(()=>{
+    (async()=>{
+      const {data} = await supabase!.from('project_workstreams').select('id,name,mode')
+        .eq('notion_project_id', notionProjectId).order('sort_order');
+      if(data) setWsList(data.map(r=>({id:r.id as number, name:r.name as string, mode:r.mode as string})));
+    })();
+  },[notionProjectId]);
+
+  async function createWs(name:string, mode:string){
+    if(!name.trim()) return;
+    const {data,error} = await supabase!.from('project_workstreams')
+      .insert({notion_project_id:notionProjectId, name:name.trim(), mode})
+      .select('id,name,mode').single();
+    if(error){ notice('创建工作线失败：'+error.message); return; }
+    setCreating(false);
+    onWsChange?.(data as {id:number;name:string;mode:string});
+    notice(`工作线「${name}」已创建`);
+  }
+
+  return <div className="dw">
+    <button className="back" onClick={onClose}>← 返回项目</button>
+    <div className="dwhead">
+      <div>
+        <span className="eyebrow">🛠 任务型工作线</span>
+        <h1>{projectTitle} · {ws.name}</h1>
+        <p className="dwsub">
+          {project?.customer && <span>客户：{project.customer}</span>}
+          {project?.owner && <span>负责人：{project.owner}</span>}
+          <span>未完成任务 {counts.task}</span>
+          <span>Open 问题 {counts.issue}</span>
+        </p>
+      </div>
+    </div>
+
+    {onWsChange && <div className="dwfactories">
+      <span className="dwflabel">工作线</span>
+      <button className={!ws?.id?'on':''} onClick={()=>onWsChange(null)}>项目总览</button>
+      {wsList.map(w=><button key={w.id} className={ws.id===w.id?'on':''} onClick={()=>onWsChange(w)}>
+        {w.mode==='delivery'?'📦 ':'🛠 '}{w.name}</button>)}
+      {creating && <span className="wscreate">
+        <input placeholder="新工作线名" onKeyDown={async e=>{
+          if(e.key==='Enter'){
+            const v=(e.target as HTMLInputElement).value;
+            await createWs(v,'task');
+          }}} />
+        <button className="primary" onClick={async e=>{
+          const inp=(e.currentTarget.previousSibling as HTMLInputElement);
+          await createWs(inp.value,'task');
+        }}>+ 任务型</button>
+      </span>}
+      {!creating && <button className="textlink" onClick={()=>setCreating(true)}>+ 添加工作线</button>}
+    </div>}
+
+    <p className="dwplainnote">
+      这个工作线只做<b>任务指派</b>和<b>现场遗留问题追踪</b>，没有 P001–P008 交付物。
+      适合纯设备销售 / 日常维护：卖出去的设备不对结果负责，只管把事派下去、把问题关掉。
+    </p>
+
+    <WorkitemsPanel notionProjectId={notionProjectId} wsId={ws.id} onCounts={setCounts}/>
+  </div>;
+}
+
+// ============================================================
+// 交付型工作线：P001–P008（原 V2 工作台 + 工作线切换 + doc 关联徽章）
+// ============================================================
+function DeliveryWorkbench({notionProjectId, projectTitle, onClose, notice, project, ws, onWsChange}:{
+  notionProjectId:string; projectTitle:string; onClose:()=>void;
+  notice:(s:string)=>void;
+  project?: {customer?:string|null; owner?:string|null; stage?:string|null; startDate?:string|null};
+  ws: {id:number;name:string;mode:string}|null;
+  onWsChange?: (ws:{id:number;name:string;mode:string}|null)=>void;
 }){
   const [rows,setRows] = useState<DeliverableRow[]>([]);
   const [entries,setEntries] = useState<EntryRow[]>([]);
   const [busy,setBusy] = useState(false);
   const [openCode,setOpenCode] = useState<DeliverableCode|null>(null);
   const [schemaMissing,setSchemaMissing] = useState(false);
-  const [factories,setFactories] = useState<string[]>([]);
+  const [wsList,setWsList] = useState<{id:number;name:string;mode:string}[]>([]);
+  const [creating,setCreating] = useState(false);
 
-  // 工厂清单（表不存在时静默降级为无工厂维度）
+  const wsId = ws && ws.mode==='delivery' ? ws.id : null;
+
+  // 工作线清单（表不存在时静默降级为无工作线维度）
   useEffect(()=>{
-    if(!supabase || !onFactoryChange) return;
+    if(!supabase || !onWsChange) return;
     (async()=>{
-      const {data} = await supabase.from('project_factories')
-        .select('name').eq('notion_project_id', notionProjectId).order('sort_order');
-      if(data && data.length) setFactories(data.map(r=>r.name as string));
+      const {data,error} = await supabase.from('project_workstreams').select('id,name,mode')
+        .eq('notion_project_id', notionProjectId).order('sort_order');
+      if(data) setWsList(data.map(r=>({id:r.id as number, name:r.name as string, mode:r.mode as string})));
     })();
-  },[notionProjectId, onFactoryChange]);
+  },[notionProjectId, onWsChange]);
 
-  const hasFactory = Boolean(onFactoryChange) && (factories.length>0 || Boolean(factory));
+  const hasWs = Boolean(onWsChange) && wsList.length>0;
 
   async function load(){
     if(!supabase) return;
     setBusy(true);
-    let q1 = supabase.from('project_deliverables')
-      .select('*').eq('notion_project_id', notionProjectId);
-    let q2 = supabase.from('deliverable_entries')
-      .select('*').eq('notion_project_id', notionProjectId).order('sort_order');
-    if(hasFactory) q1 = q1.is('factory', factory ?? null);
-    if(hasFactory) q2 = q2.is('factory', factory ?? null);
+    let q1 = supabase.from('project_deliverables').select('*').eq('notion_project_id', notionProjectId);
+    let q2 = supabase.from('deliverable_entries').select('*').eq('notion_project_id', notionProjectId).order('sort_order');
+    if(wsId) q1 = q1.eq('workstream_id', wsId);
+    if(wsId) q2 = q2.eq('workstream_id', wsId);
     const {data,error} = await q1;
     const {data:eData} = await q2;
     setBusy(false);
@@ -100,19 +196,41 @@ export default function DeliverableWorkbench({
     }
     setSchemaMissing(false);
     if(!data || data.length === 0){
-      const seed = DELIVERABLES.map(d=>({notion_project_id:notionProjectId, code:d.code, status:'未开始', factory: hasFactory? factory: null}));
+      const seed = DELIVERABLES.map(d=>({
+        notion_project_id:notionProjectId, code:d.code, status:'未开始',
+        workstream_id: wsId,
+      }));
       const {error:e2} = await supabase.from('project_deliverables').insert(seed);
       if(e2){ notice('初始化交付物失败：'+e2.message); return; }
-      const againQ = supabase.from('project_deliverables')
-        .select('*').eq('notion_project_id', notionProjectId);
-      const {data:again} = await (hasFactory? againQ.is('factory', factory ?? null) : againQ);
+      const againQ = supabase.from('project_deliverables').select('*').eq('notion_project_id', notionProjectId);
+      const {data:again} = await (wsId? againQ.eq('workstream_id', wsId) : againQ);
       setRows((again||[]) as DeliverableRow[]);
     } else {
       setRows(data as DeliverableRow[]);
     }
     setEntries((eData||[]) as EntryRow[]);
   }
-  useEffect(()=>{ load(); },[notionProjectId, factory]);
+  useEffect(()=>{ load(); },[notionProjectId, wsId]);
+
+  // 关联工作项（doc_code → P00x 徽章）
+  const [docCounts,setDocCounts] = useState<Record<string,{task:number;issue:number}>>({});
+  useEffect(()=>{
+    if(!supabase) return;
+    (async()=>{
+      const q: any = supabase.from('project_workitems').select('doc_code,kind,status')
+        .eq('notion_project_id', notionProjectId).not('doc_code','is',null);
+      if(wsId) q.eq('workstream_id', wsId);
+      const {data} = await q;
+      const acc: Record<string,{task:number;issue:number}> = {};
+      for(const it of (data||[])){
+        const d = it.doc_code as string;
+        if(!acc[d]) acc[d] = {task:0, issue:0};
+        const open = it.kind==='task' ? it.status!=='done' : it.status!=='Closed';
+        if(open) acc[d][it.kind as 'task'|'issue']++;
+      }
+      setDocCounts(acc);
+    })();
+  },[notionProjectId, wsId]);
 
   const gates = useMemo(()=>computeGates(rows),[rows]);
   const stage = useMemo(()=>currentStage(rows),[rows]);
@@ -121,7 +239,6 @@ export default function DeliverableWorkbench({
 
   async function setStatus(code:DeliverableCode, status:string){
     if(!supabase) return;
-    // 必填校验：标记已确认前检查
     if(status === '已确认'){
       const meta = DELIVERABLES.find(d=>d.code===code)!;
       const row = rows.find(r=>r.code===code);
@@ -135,7 +252,7 @@ export default function DeliverableWorkbench({
     if(status==='已确认') patch.confirmed_at = new Date().toISOString();
     const upQ = supabase.from('project_deliverables')
       .update(patch).eq('notion_project_id',notionProjectId).eq('code',code);
-    const stQ = hasFactory ? upQ.is('factory', factory ?? null) : upQ;
+    const stQ = wsId ? upQ.eq('workstream_id', wsId) : upQ;
     const {error} = await stQ;
     if(error){ notice(error.message); return; }
     setRows(prev=>prev.map(r=>r.code===code?{...r,status}:r));
@@ -143,14 +260,15 @@ export default function DeliverableWorkbench({
   }
 
   const nextMeta = next ? DELIVERABLES.find(d=>d.code===next.code)! : null;
+  const wsName = ws && ws.mode==='delivery' ? ws.name : null;
 
   return <div className="dw">
     <button className="back" onClick={onClose}>← 返回项目</button>
 
     <div className="dwhead">
       <div>
-        <span className="eyebrow">P001–P008 · 交付物{factory? ' · '+factory : ''}</span>
-        <h1>{projectTitle}{factory? ' · '+factory : ''}</h1>
+        <span className="eyebrow">📦 P001–P008 · 交付型工作线{wsName? ' · '+wsName : ''}</span>
+        <h1>{projectTitle}{wsName? ' · '+wsName : ''}</h1>
         <p className="dwsub">
           {project?.customer && <span>客户：{project.customer}</span>}
           {project?.owner && <span>负责人：{project.owner}</span>}
@@ -160,14 +278,28 @@ export default function DeliverableWorkbench({
       </div>
     </div>
 
-    {/* 工厂切换（三级结构：项目 → 工厂 → P001-008） */}
-    {hasFactory && onFactoryChange && <div className="dwfactories">
-      <span className="dwflabel">工厂</span>
-      <button className={!factory?'on':''} onClick={()=>onFactoryChange(null)}>全部</button>
-      {factories.map(f=><button key={f} className={factory===f?'on':''} onClick={()=>onFactoryChange(f)}>{f}</button>)}
+    {/* 工作线切换（三级结构：项目 → 工作线 → P001-008） */}
+    {hasWs && onWsChange && <div className="dwfactories">
+      <span className="dwflabel">工作线</span>
+      <button className={!ws?.id?'on':''} onClick={()=>onWsChange(null)}>项目级</button>
+      {wsList.map(w=><button key={w.id} className={ws?.id===w.id?'on':''} onClick={()=>onWsChange(w)}>
+        {w.mode==='delivery'?'📦 ':'🛠 '}{w.name}</button>)}
+      {creating && <span className="wscreate">
+        <input placeholder="新工作线名（回车=交付型）" onKeyDown={async e=>{
+          if(e.key==='Enter'){
+            const v=(e.target as HTMLInputElement).value;
+            if(!v.trim()) return;
+            const {data,error} = await supabase!.from('project_workstreams')
+              .insert({notion_project_id:notionProjectId, name:v.trim(), mode:'delivery'})
+              .select('id,name,mode').single();
+            if(error) notice('创建工作线失败：'+error.message);
+            else { setCreating(false); onWsChange(data as any); notice(`工作线「${v}」已创建`); }
+          }}} />
+      </span>}
+      {!creating && <button className="textlink" onClick={()=>setCreating(true)}>+ 添加工作线</button>}
     </div>}
 
-    {/* 现在该做这个 —— 替代让用户自己找 */}
+    {/* 现在该做这个 */}
     {nextMeta && next && <div className="dwnext" onClick={()=>setOpenCode(next.code)}>
       <div className="dwnleft">
         <span className="dwnlabel">现在该做</span>
@@ -184,7 +316,7 @@ export default function DeliverableWorkbench({
       <div className="dwnright"><span className="dwnwhy">项目可以进入关闭流程</span></div>
     </div>}
 
-    {/* 阶段进度（一条横线，不占大块） */}
+    {/* 阶段进度 */}
     <div className="dwstages">
       {STAGES.map(s=>(
         <div key={s.n} className={'dwstage'+(stage===s.n?' cur':'')+(stage>s.n?' done':'')}>
@@ -212,8 +344,7 @@ export default function DeliverableWorkbench({
 
     {schemaMissing && <div className="dwschema">
       <b>数据库表尚未创建</b>
-      <p>页面已就绪，但 <code>project_deliverables</code> / <code>deliverable_entries</code> 两张表还不存在。</p>
-      <p>请在 Supabase Dashboard → SQL Editor 执行 <code>supabase/migration_v1_2_deliverables.sql</code>，执行后刷新本页。</p>
+      <p>页面已就绪，但交付物表还不存在，联系管理员执行迁移 SQL。</p>
     </div>}
 
     {/* 八份文件，按阶段分组 */}
@@ -231,6 +362,7 @@ export default function DeliverableWorkbench({
             const ents = entries.filter(e=>e.code===code);
             const miss = missingRequired(meta, (row?.content||{}) as Record<string,unknown>);
             const reqTotal = meta.fields.filter(f=>f.required).length;
+            const dc = docCounts[code];
             return <button key={code} className={'dwcard '+statusClass(status)} onClick={()=>setOpenCode(code)}>
               <div className="dctop">
                 <code>{code}</code>
@@ -247,6 +379,9 @@ export default function DeliverableWorkbench({
                   {miss.length ? `缺 ${miss.length}/${reqTotal} 必填` : `必填 ${reqTotal} 项已齐`}
                 </span>}
                 {ENTRY_CATEGORIES[code] && <span>{ents.length} 条明细</span>}
+                {dc && (dc.task>0 || dc.issue>0) && <span className="dcworkitems" title="关联的未完成任务/问题">
+                  ↳ {dc.task} 任务 · {dc.issue} 问题
+                </span>}
               </div>
             </button>;
           })}
@@ -260,7 +395,8 @@ export default function DeliverableWorkbench({
       row={rows.find(r=>r.code===openCode)}
       entries={entries.filter(e=>e.code===openCode)}
       notionProjectId={notionProjectId}
-      factory={hasFactory? factory: null}
+      wsId={wsId}
+      docCounts={docCounts[openCode] || {task:0,issue:0}}
       onClose={()=>setOpenCode(null)}
       onStatus={s=>setStatus(openCode,s)}
       onReload={load}
@@ -281,10 +417,11 @@ function firstFilled(content: Record<string, unknown>): string {
 
 // ---- 抽屉：单份文件的详情编辑 ----
 function DeliverableDrawer({
-  code, meta, row, entries, notionProjectId, factory = null, onClose, onStatus, onReload, notice,
+  code, meta, row, entries, notionProjectId, wsId = null, docCounts, onClose, onStatus, onReload, notice,
 }:{
   code: DeliverableCode; meta: DeliverableMeta; row?: DeliverableRow;
-  entries: EntryRow[]; notionProjectId: string; factory: string|null;
+  entries: EntryRow[]; notionProjectId: string; wsId: number|null;
+  docCounts: {task:number; issue:number};
   onClose: ()=>void; onStatus:(s:string)=>void; onReload:()=>void;
   notice:(s:string)=>void;
 }){
@@ -299,7 +436,7 @@ function DeliverableDrawer({
     setSaving(true);
     const upQ = supabase.from('project_deliverables')
       .update({content}).eq('notion_project_id',notionProjectId).eq('code',code);
-    const upF = factory !== null ? upQ.is('factory', factory) : upQ;
+    const upF = wsId !== null ? upQ.eq('workstream_id', wsId) : upQ;
     const {error} = await upF;
     setSaving(false);
     if(error) notice(error.message);
@@ -317,7 +454,6 @@ function DeliverableDrawer({
       </div>
 
       <div className="dbody">
-        {/* 一句话白话 + 时机（替代原来的"必须写明的内容"清单） */}
         <div className="dplain">{meta.plain}</div>
         <div className="dnote">
           <div><b>什么时候做</b><span>{meta.when}</span></div>
@@ -337,7 +473,7 @@ function DeliverableDrawer({
           {row?.confirmed_at && <p className="dhint">确认时间：{String(row.confirmed_at).slice(0,19).replace('T',' ')}</p>}
         </div>
 
-        {/* 核心字段（第一屏就这些） */}
+        {/* 核心字段 */}
         {meta.fields.length>0 && <div className="dsec">
           <h3>填写内容 <span className="dreqcount">
             {meta.fields.filter(f=>f.required).length} 项必填 / 共 {meta.fields.length} 项
@@ -362,26 +498,37 @@ function DeliverableDrawer({
           <button className="primary" disabled={saving} onClick={saveContent}>{saving?'保存中…':'保存内容'}</button>
         </div>}
 
-        {/* 明细：折叠，不占首屏 */}
+        {/* 明细：折叠 */}
         {cats && <div className="dsec">
           <button className="dtoggle" onClick={()=>setShowDetail(v=>!v)}>
             {showDetail?'▾':'▸'} 明细记录（{entries.length} 条）
           </button>
           {showDetail && <EntrySection
             code={code} cats={cats} entries={entries}
-            notionProjectId={notionProjectId} factory={factory}
+            notionProjectId={notionProjectId} wsId={wsId}
             onReload={onReload} notice={notice}/>}
         </div>}
+
+        {/* 关联工作项（任务/问题 → P00x） */}
+        <div className="dsec">
+          <h3>关联任务与问题 <span className="dreqcount">
+            {docCounts.task>0 || docCounts.issue>0
+              ? `未关闭：${docCounts.task} 任务 · ${docCounts.issue} 问题`
+              : '无未关闭项'}
+          </span></h3>
+          <p className="dhintline">在这里新建的任务/问题会自动挂到 {code} 上；
+            在工作线任务面板新建时也可指定关联文档。点「管理」跳转工作线任务面板。</p>
+        </div>
       </div>
     </div>
   </div>;
 }
 
 // ---- 明细区（P004 / P005 / P006 / P007）----
-function EntrySection({code,cats,entries,notionProjectId,factory,onReload,notice}:{
+function EntrySection({code,cats,entries,notionProjectId,wsId,onReload,notice}:{
   code: string;
   cats: {key:string;label:string;fields:{k:string;l:string}[]}[];
-  entries: EntryRow[]; notionProjectId: string; factory: string|null;
+  entries: EntryRow[]; notionProjectId: string; wsId: number|null;
   onReload:()=>void; notice:(s:string)=>void;
 }){
   const [cat,setCat] = useState(cats[0].key);
@@ -390,7 +537,6 @@ function EntrySection({code,cats,entries,notionProjectId,factory,onReload,notice
   const [showAll,setShowAll] = useState(false);
   const [statusFilter,setStatusFilter] = useState('');
   const cur = cats.find(c=>c.key===cat)!;
-  // P006 问题明细：按状态筛选（数据量大时默认只看 Open）
   const filtered = entries.filter(e=>e.category===cat).filter(e=>{
     if(!statusFilter) return true;
     const st = String(e.payload?.status ?? '');
@@ -402,7 +548,7 @@ function EntrySection({code,cats,entries,notionProjectId,factory,onReload,notice
     setBusy(true);
     const ins = supabase.from('deliverable_entries').insert({
       notion_project_id:notionProjectId, code, category:cat,
-      payload:draft, sort_order:entries.length, factory,
+      payload:draft, sort_order:entries.length, workstream_id: wsId,
     });
     const {error} = await ins;
     setBusy(false);
