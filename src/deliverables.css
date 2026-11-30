@@ -224,6 +224,13 @@
 /* 工作线创建输入 */
 .wscreate{display:flex;gap:6px;align-items:center}
 .wscreate input{padding:5px 9px;border:1px solid var(--line,#e5e8ee);border-radius:7px;font:inherit;font-size:12px;width:140px}
+.wsgrp{display:inline-flex;align-items:center;gap:2px}
+.wsgrp .wsx{border:none;background:transparent;color:var(--sub,#7a8294);font-size:12px;padding:2px 4px;border-radius:4px;cursor:pointer;line-height:1}
+.wsgrp .wsx:hover{background:rgba(0,0,0,.06);color:var(--tx,#1f2430)}
+.wsmove{display:inline-flex;align-items:center;gap:6px;margin-left:auto;font-size:12px;color:var(--sub,#7a8294)}
+.wsmove select{padding:4px 8px;border:1px solid var(--line,#e5e8ee);border-radius:7px;font:inherit;font-size:12px;background:transparent}
+.wsmove button.outline{padding:4px 12px;border:1px solid var(--line,#e5e8ee);border-radius:7px;background:transparent;font:inherit;font-size:12px;cursor:pointer}
+.wsmove button.outline:disabled{opacity:.5;cursor:default}
 /* 抽屉关联块 */
 .dcworkitems{font-size:11px;color:#2f6fed;background:#eef4ff;padding:1px 7px;border-radius:6px}
 @media(max-width:900px){.wiiboard{grid-template-columns:repeat(2,1fr)}.wscardrow{grid-template-columns:1fr}}

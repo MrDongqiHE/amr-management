@@ -38,6 +38,7 @@ const ENTRY_CATEGORIES: Record<string, {key:string; label:string; fields:{k:stri
   P006: [
     {key:'issue',  label:'问题', fields:[{k:'desc','l':'问题描述'},{k:'evidence','l':'证据/截图'},{k:'owner','l':'责任人'},{k:'due','l':'截止时间'},{k:'status','l':'状态'}]},
     {key:'change', label:'变更', fields:[{k:'desc','l':'变更内容'},{k:'impact','l':'工期/费用影响'},{k:'confirmed','l':'客户确认'},{k:'owner','l':'责任人'}]},
+    {key:'version', label:'版本变更', fields:[{k:'date','l':'时间'},{k:'component','l':'组件（主控/RCS/CMS/RTAS/IWMS/UWB/相机/其他）'},{k:'change','l':'升级/变更内容'},{k:'result','l':'解决或引发什么问题'},{k:'serial','l':'车号/设备'},{k:'who','l':'执行人'}]},
   ],
   P007: [
     {key:'location',      label:'储位与区域', fields:[{k:'area','l':'区域'},{k:'code','l':'储位编号'},{k:'support','l':'support 值'},{k:'note','l':'说明'}]},
@@ -163,20 +164,53 @@ function DeliveryWorkbench({notionProjectId, projectTitle, onClose, notice, proj
   const [schemaMissing,setSchemaMissing] = useState(false);
   const [wsList,setWsList] = useState<{id:number;name:string;mode:string}[]>([]);
   const [creating,setCreating] = useState(false);
+  const [renamingId,setRenamingId] = useState<number|null>(null);
+  const [renaming,setRenaming] = useState('');
+  const [moveTarget,setMoveTarget] = useState('project');
+  const [wsBusy,setWsBusy] = useState(false);
 
   const wsId = ws && ws.mode==='delivery' ? ws.id : null;
 
   // 工作线清单（表不存在时静默降级为无工作线维度）
-  useEffect(()=>{
+  async function loadWs(){
     if(!supabase || !onWsChange) return;
-    (async()=>{
-      const {data,error} = await supabase.from('project_workstreams').select('id,name,mode')
-        .eq('notion_project_id', notionProjectId).order('sort_order');
-      if(data) setWsList(data.map(r=>({id:r.id as number, name:r.name as string, mode:r.mode as string})));
-    })();
-  },[notionProjectId, onWsChange]);
+    const {data} = await supabase.from('project_workstreams').select('id,name,mode')
+      .eq('notion_project_id', notionProjectId).order('sort_order');
+    if(data) setWsList(data.map(r=>({id:r.id as number, name:r.name as string, mode:r.mode as string})));
+  }
+  useEffect(()=>{ loadWs(); },[notionProjectId, onWsChange]);
 
-  const hasWs = Boolean(onWsChange) && wsList.length>0;
+  // 工作线灵活管理：改名 / 删除(数据回项目级) / 批量改挂
+  async function doRename(){
+    const v = renaming.trim();
+    if(renamingId===null || !v){ setRenaming(''); setRenamingId(null); return; }
+    const {error} = await supabase!.from('project_workstreams').update({name:v}).eq('id',renamingId);
+    setRenaming(''); setRenamingId(null);
+    if(error){ notice('改名失败：'+error.message); return; }
+    notice('工作线已改名'); await loadWs();
+  }
+  async function removeWs(w:{id:number;name:string;mode:string}){
+    const msg = w.mode==='delivery'
+      ? `删除工作线「${w.name}」？它名下的 P001–P008 交付物与明细将回到项目级（数据不丢失）。`
+      : `删除工作线「${w.name}」？它名下的任务与工作项将一并删除，不可恢复。`;
+    if(!window.confirm(msg)) return;
+    const {error} = await supabase!.from('project_workstreams').delete().eq('id',w.id);
+    if(error){ notice('删除失败：'+error.message); return; }
+    if(ws?.id===w.id) onWsChange?.(null);
+    notice(`工作线「${w.name}」已删除`); await loadWs(); load();
+  }
+  async function doMove(fromWs:number, toWs:number|null){
+    setWsBusy(true);
+    const r1 = await supabase!.from('project_deliverables').update({workstream_id:toWs})
+      .eq('notion_project_id',notionProjectId).eq('workstream_id',fromWs);
+    const r2 = await supabase!.from('deliverable_entries').update({workstream_id:toWs})
+      .eq('notion_project_id',notionProjectId).eq('workstream_id',fromWs);
+    setWsBusy(false);
+    if(r1.error||r2.error){ notice('改挂失败：'+(r1.error?.message||r2.error?.message)); return; }
+    notice(toWs===null?'条目已移到项目级':'条目已改挂'); load();
+  }
+
+  const hasWs = Boolean(onWsChange);
 
   async function load(){
     if(!supabase) return;
@@ -278,12 +312,18 @@ function DeliveryWorkbench({notionProjectId, projectTitle, onClose, notice, proj
       </div>
     </div>
 
-    {/* 工作线切换（三级结构：项目 → 工作线 → P001-008） */}
+    {/* 工作线切换（灵活管理：随时新建 / 改名 / 改挂 / 删除） */}
     {hasWs && onWsChange && <div className="dwfactories">
-      <span className="dwflabel">工作线</span>
+      <span className="dwflabel">工作线（随时可切换 · 改名 / 改挂 / 删除）</span>
       <button className={!ws?.id?'on':''} onClick={()=>onWsChange(null)}>项目级</button>
-      {wsList.map(w=><button key={w.id} className={ws?.id===w.id?'on':''} onClick={()=>onWsChange(w)}>
-        {w.mode==='delivery'?'📦 ':'🛠 '}{w.name}</button>)}
+      {wsList.map(w=>(
+        <span key={w.id} className="wsgrp">
+          <button className={ws?.id===w.id?'on':''} onClick={()=>onWsChange(w)}>
+            {w.mode==='delivery'?'📦 ':'🛠 '}{w.name}</button>
+          <button className="wsx" title="改名" onClick={()=>{setRenaming(w.name);setRenamingId(w.id)}}>✎</button>
+          <button className="wsx" title="删除（交付物/明细回到项目级）" onClick={()=>removeWs(w)}>×</button>
+        </span>
+      ))}
       {creating && <span className="wscreate">
         <input placeholder="新工作线名（回车=交付型）" onKeyDown={async e=>{
           if(e.key==='Enter'){
@@ -296,7 +336,25 @@ function DeliveryWorkbench({notionProjectId, projectTitle, onClose, notice, proj
             else { setCreating(false); onWsChange(data as any); notice(`工作线「${v}」已创建`); }
           }}} />
       </span>}
-      {!creating && <button className="textlink" onClick={()=>setCreating(true)}>+ 添加工作线</button>}
+      {renamingId!==null && <span className="wscreate">
+        <input autoFocus value={renaming} placeholder="新名字（回车保存 / Esc 取消）"
+          onChange={e=>setRenaming(e.target.value)}
+          onKeyDown={async e=>{
+            if(e.key==='Enter') await doRename();
+            if(e.key==='Escape'){ setRenaming(''); setRenamingId(null); }
+          }} />
+      </span>}
+      {!creating && renamingId===null && <button className="textlink" onClick={()=>setCreating(true)}>+ 添加工作线</button>}
+      {wsId && <span className="wsmove">
+        <span className="wsmovelabel">当前工作线条目改挂到：</span>
+        <select value={moveTarget} onChange={e=>setMoveTarget(e.target.value)}>
+          <option value="project">项目级（不挂工作线）</option>
+          {wsList.filter(w=>w.id!==wsId).map(w=><option key={w.id} value={w.id}>{w.mode==='delivery'?'📦 ':'🛠 '}{w.name}</option>)}
+        </select>
+        <button className="outline" disabled={wsBusy} onClick={()=>doMove(wsId, moveTarget==='project'?null:parseInt(moveTarget))}>
+          {wsBusy?'改挂中…':'改挂'}
+        </button>
+      </span>}
     </div>}
 
     {/* 现在该做这个 */}
