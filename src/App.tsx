@@ -82,7 +82,7 @@ function IssueFiltersBar({filters,set,issues}:{filters:IssueFilters;set:(f:Issue
  </div>}
 const ISSUE_STATUSES=['Doing','Waiting','Done','Closed'] as const;
 function IssueDetail({issue,close,notice,refresh,onStatus,onDue}:{issue:NotionIssue;close:()=>void;notice:(s:string,ok?:boolean)=>void;refresh:()=>void;onStatus:(id:string,st:string)=>void;onDue:(id:string,due:string|null)=>void}){
- const [edit,setEdit]=useState(false),[text,setText]=useState(issue.content||''),[busy,setBusy]=useState(false),[due,setDue]=useState((issue.dueDate||'').slice(0,10));
+ const [edit,setEdit]=useState(false),[text,setText]=useState(issue.content||''),[busy,setBusy]=useState(false),[due,setDue]=useState((issue.dueDate||'').slice(0,10)),[stOv,setStOv]=useState<string|null>(null);
  const [files,setFiles]=useState<{id:string;name:string;path:string}[]>([]),[addFile,setAddFile]=useState(false),[fname,setFname]=useState(''),[fpath,setFpath]=useState('');
  async function loadFiles(){try{const r=await apiFetch(`${apiUrl('list-files')}&page_id=${issue.id}`);const d=await r.json();setFiles(d.files||[])}catch{}}
  useEffect(()=>{loadFiles()},[issue.id]);
@@ -91,7 +91,8 @@ function IssueDetail({issue,close,notice,refresh,onStatus,onDue}:{issue:NotionIs
  function copyPath(path:string){navigator.clipboard.writeText(path).then(()=>notice('路径已复制，去 OneDrive 粘贴打开'),()=>notice('复制失败，请手动选择复制'))}
  async function saveContent(){setBusy(true);try{const r=await apiFetch(apiUrl('update-content'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({notion_page_id:issue.id,content:text})});if(!r.ok){const e=await r.json().catch(()=>({}));notice(e.error||`保存失败 ${r.status}`,false)}else{notice('已保存并写回 Notion');setEdit(false);refresh()}}finally{setBusy(false)}}
  return <div className="overlay" onClick={e=>{if(e.target===e.currentTarget)close()}}><div className="modal issuedetail"><div className="modalhead"><h2>{issue.code}</h2><button type="button" className="icon" onClick={close}><X/></button></div>
- <div className="idmeta">{[['状态',issue.status],['优先级',issue.priority],['技术难度',issue.techDifficulty||'—'],['负责人',issue.owner],['所属项目',issue.project||'—'],['客户',issue.customer],['预计完成',(issue.dueDate||'').slice(0,10)||'—'],['创建',issue.createdDate||'—'],['解决',issue.resolvedDate||'—']].map(([k,v])=><div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</div>
+  <div className="quickop"><label>状态<select value={stOv??issue.status??'Doing'} onChange={e=>{const v=e.target.value;setStOv(v);onStatus(issue.id,v)}} disabled={busy}>{['Doing','Waiting','Done','Closed'].map(x=><option key={x} value={x}>{x}</option>)}</select></label><label>预计完成<input type="date" value={due} onChange={e=>setDue(e.target.value)} onBlur={()=>{const v=due||null;if((issue.dueDate||'').slice(0,10)!==v)onDue(issue.id,v)}} disabled={busy}/>{due&&<button className="link" type="button" onClick={()=>{setDue("");onDue(issue.id,null)}}>清空</button>}</label></div>
+ <div className="idmeta">{[['优先级',issue.priority],['技术难度',issue.techDifficulty||'—'],['负责人',issue.owner],['所属项目',issue.project||'—'],['客户',issue.customer],['创建',issue.createdDate||'—'],['解决',issue.resolvedDate||'—']].map(([k,v])=><div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</div>
  <div className="idactions">{edit?<>
    <button className="outline" onClick={()=>{setEdit(false);setText(issue.content||'')}}>取消</button>
    <button className="primary" disabled={busy} onClick={saveContent}>{busy?'保存中…':'保存到 Notion'}</button>
@@ -210,7 +211,7 @@ function WeekWorkbench({notice,openIssue,onActiveIssues}:{notice:(s:string,ok?:b
  /* 【人名口径】2026-12-01 起 Notion 各库统一用 HikLink 名（Dongqi.He / Xincheng.Ye / Yuxing.Wang / xian.zou / Yuqi.Liu / Dian.Qu），
    旧数据可能是 “Dongqi HE” 或拼音 “dongqi”——按前缀匹配，新旧格式都认 */
  const ownerColor=(o:string)=>{const t=(o||'').toLowerCase();const i=['dongqi','xincheng','xian','yuxing','yuqi','dian'].findIndex(k=>t.includes(k));const soft=[['#eaf1fd','#1d4f9e'],['#e6f7f4','#0b6e60'],['#f5edfd','#6b28c7'],['#fdf1e0','#9a5a06'],['#fdeaea','#a51f1f'],['#eef1f5','#3c4656']][i]||['#eef1f5','#3c4656'];return soft};
- const Card=(i:NotionIssue,tag?:string)=>(<div className={'wkrow'+(dragging===i.id?' dragging':'')} key={i.id} draggable onDragStart={e=>{e.dataTransfer.setData('text/plain',i.id);setDragging(i.id)}} onDragEnd={()=>setDragging(null)} onClick={()=>openIssue(i)}><span className="wkowner" style={{background:ownerColor(i.owner)[0],color:ownerColor(i.owner)[1]}}>{i.owner||'—'}</span><div><b>{short(i.code||'')}</b><span>{i.project||i.customer}</span></div><Pill>{tag||i.status}</Pill></div>);
+ const Card=(i:NotionIssue,tag?:string,planned?:boolean)=>(<div className={'wkrow'+(planned?' planned':'')+(dragging===i.id?' dragging':'')} key={i.id} draggable onDragStart={e=>{e.dataTransfer.setData('text/plain',i.id);setDragging(i.id)}} onDragEnd={()=>setDragging(null)} onClick={()=>openIssue(i)}><span className="wkowner" style={{background:ownerColor(i.owner)[0],color:ownerColor(i.owner)[1]}}>{i.owner||'—'}</span><div><b>{short(i.code||'')}</b><span>{i.project||i.customer}</span></div><Pill>{tag||i.status}</Pill></div>);
  // 分组依据：预计完成=今天 → 今天要做；未解决(Doing/Waiting)其余 → 近期要做；resolved 在本周 → 对应天
  const open=issues.filter(i=>i.status==='Doing'||i.status==='Waiting');
  useEffect(()=>{onActiveIssues(open)},[issues]);
@@ -224,8 +225,8 @@ function WeekWorkbench({notice,openIssue,onActiveIssues}:{notice:(s:string,ok?:b
   <div className="card wkcard"><h3>🗂 近期要做 · 需跟进<small>拖拽卡片调整计划</small></h3>
    {dropZone('soon',soon.length?soon.map(i=>Card(i)):<div className="idempty">没有未解决的问题 🎉</div>,' minheight')}
    <div className="wkhint">= 清空预计完成日期</div></div>
-  <div className="card wkcard wkwide"><h3>📅 本周完成情况（工作日 · 按人 · 按项目）<small>把卡片拖到某天 = 设那天的预计完成</small></h3>
-   <div className="wkdays">{weekDays.map(d=>{const ds=done.filter(i=>i.resolvedDate===d);return <div className="wkdaycol" key={d}>{dropZone(d,<><div className="wkdayhead"><b>{d===today?'今天':new Date(d+'T12:00').toLocaleDateString('zh-CN',{weekday:'short'})} {d.slice(5)}</b><span>{ds.length} 项</span></div>{ds.length?ds.map(i=>Card(i,'Done')):<div className="idempty">—</div>}</>)}</div>})}</div>
+  <div className="card wkcard wkwide"><h3>📅 本周计划与完成（工作日 · 按人 · 按项目）<small>浅橙 = 计划当天完成 · 绿底 = 已完成 · 拖到某天 = 设那天的预计完成</small></h3>
+   <div className="wkdays">{weekDays.map(d=>{const ds=done.filter(i=>i.resolvedDate===d);const ps=open.filter(i=>(i.dueDate||'').slice(0,10)===d);return <div className="wkdaycol" key={d}>{dropZone(d,<><div className="wkdayhead"><b>{d===today?'今天' :new Date(d+'T12:00').toLocaleDateString('zh-CN',{weekday:'short'})} {d.slice(5)}</b><span>{ds.length+ps.length} 项</span></div>{ds.length+ps.length?<>{ps.map(i=>Card(i,undefined,true))}{ds.map(i=>Card(i,'Done'))}</>:<div className="idempty">—</div>}</>)}</div>})}</div>
   </div>
  </div></>
 }
