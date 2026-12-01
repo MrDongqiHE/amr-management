@@ -100,7 +100,7 @@ export default function DeliverablesBoard({goProject}:{goProject:(id:string, tit
             {gates.map(g=><i key={g.gate} className={g.state} title={`GATE ${g.gate}: ${g.reason}`}/>)}
           </div>
           {p.openIssues>0 && <span className="dbopen">Open {p.openIssues}</span>}
-          <span className="dbexpand">{open?'收起 ▾':'缺什么 ▸'}</span>
+          <span className="dbexpand">{open?'收起 ▾':'缺失项 ▸'}</span>
         </div>
 
         {open && <div className="dbcodes">
