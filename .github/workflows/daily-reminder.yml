@@ -1,0 +1,24 @@
+# 定时触发 Supabase daily-reminder 函数（每日晨报/报告提醒 → Resend → Gmail）
+# 函数自身负责: 巴黎时间 8 点门槛 + 当天已发去重(reminder_schedule.last_sent_at)
+# 所以每天多触发几次是安全的, 用 06/07/08 UTC 三个点覆盖冬夏令时:
+#   冬令时(UTC+1): 07:00=巴黎08:00, 08:00=巴黎09:00
+#   夏令时(UTC+2): 06:00=巴黎08:00, 07:00=巴黎09:00
+name: Daily Reminder Trigger
+
+on:
+  schedule:
+    - cron: '0 6,7,8 * * *'
+  workflow_dispatch: {}
+
+jobs:
+  trigger:
+    runs-on: ubuntu-latest
+    steps:
+      - name: GET daily-reminder
+        run: |
+          set -e
+          RESP=$(curl -sS -w '\nHTTP_STATUS:%{http_code}' --max-time 90 \
+            "https://zmpfjtnhldeckinukbcs.supabase.co/functions/v1/daily-reminder")
+          echo "$RESP"
+          echo "$RESP" | grep -q 'HTTP_STATUS:200' || { echo "TRIGGER FAILED"; exit 1; }
+          echo "daily-reminder triggered OK"
