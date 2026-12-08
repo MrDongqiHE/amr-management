@@ -1,13 +1,14 @@
 # 定时触发 Supabase daily-reminder 函数（每日晨报/报告提醒 → Resend → Gmail）
 # 函数自身负责: 巴黎时间 8 点门槛 + 当天已发去重(reminder_schedule.last_sent_at)
-# 所以每天多触发几次是安全的, 用 06/07/08 UTC 三个点覆盖冬夏令时:
-#   冬令时(UTC+1): 07:00=巴黎08:00, 08:00=巴黎09:00
+# 所以每天多触发几次是安全的, 用 06-10 UTC 五个点覆盖冬夏令时:
+#   冬令时(UTC+1): 07:00=巴黎08:00, 08:00=巴黎09:00, 09/10:00=兜底
 #   夏令时(UTC+2): 06:00=巴黎08:00, 07:00=巴黎09:00
+#   (2026-12-08: GitHub 首跑延迟导致今早漏触发, 加宽窗口)
 name: Daily Reminder Trigger
 
 on:
   schedule:
-    - cron: '0 6,7,8 * * *'
+    - cron: '0 6,7,8,9,10 * * *'
   workflow_dispatch: {}
 
 jobs:
